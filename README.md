@@ -50,3 +50,7 @@ On a rootless jailbreak, install the .deb. Chrome still needs the SDK raised (st
 `./build.sh` builds the device dylib (arm64 + arm64e), a simulator dylib and the rootless .deb in `out/`.
 
 Requires iOS 27.1+ on the phone (Duo bar APIs) and Xcode 27.2.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Google Chrome itself is not included and stays under Google's terms; bring your own decrypted IPA.
