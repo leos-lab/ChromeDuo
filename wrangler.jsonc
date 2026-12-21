@@ -1,0 +1,8 @@
+// Static site for chromeduo.pinstripehq.com (Cloudflare Workers static assets).
+// Deploy: ./build.sh && npx wrangler deploy
+{
+  "name": "chromeduo",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site" },
+  "routes": [{ "pattern": "chromeduo.pinstripehq.com", "custom_domain": true }]
+}

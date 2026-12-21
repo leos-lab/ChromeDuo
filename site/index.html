@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ChromeDuo: Chrome for iPhone Duo</title>
+<meta name="description" content="Patch your own Chrome IPA for iPhone Duo, right in your browser. Nothing is uploaded.">
+<meta name="theme-color" content="#0b0c12">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">ChromeDuo <span id="version"></span></p>
+      <h1>Chrome, laid out for iPhone&nbsp;Duo.</h1>
+      <p class="lede">Folded or open, Chrome gets a Liquid Glass rail for its controls and a floating address pill that shrinks as you scroll. Pick your decrypted Chrome IPA below: it's patched on this device and never uploaded.</p>
+    </div>
+    <figure class="phones" aria-hidden="true">
+      <div class="phone folded">
+        <div class="page"><i></i><i></i><i class="short"></i><i></i><i class="short"></i></div>
+        <div class="rail top"><b></b><b></b></div>
+        <div class="rail bottom"><b></b><b></b><b></b></div>
+        <div class="pill"></div>
+      </div>
+      <div class="phone open">
+        <div class="page"><i></i><i></i><i class="short"></i><i></i><i></i><i class="short"></i></div>
+        <div class="rail top"><b></b><b></b></div>
+        <div class="rail bottom"><b></b><b></b><b></b></div>
+        <div class="pill"></div>
+      </div>
+    </figure>
+  </header>
+
+  <section class="card" id="patcher">
+    <h2><span class="num">1</span> Patch your IPA</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file">
+      <span class="drop-title" id="drop-title">Choose a decrypted Chrome IPA</span>
+      <span class="drop-sub" id="drop-sub">or drop it here · Chrome 160.8195.43 is tested</span>
+    </label>
+
+    <label class="toggle">
+      <input type="checkbox" id="inject" checked>
+      <span>
+        <strong>Build the tweak into the IPA</strong>
+        <small>Turn off if your signing app injects tweaks and you'd rather add the .deb there. The IPA then only gets the SDK fix.</small>
+      </span>
+    </label>
+
+    <button class="primary" id="go" disabled>Patch IPA</button>
+
+    <div class="progress" id="progress" hidden>
+      <div class="bar"><div id="bar"></div></div>
+      <p id="stage">Starting…</p>
+    </div>
+
+    <div class="error" id="error" role="alert" hidden></div>
+
+    <div class="result" id="result" hidden>
+      <ul id="summary"></ul>
+      <ul class="warnings" id="warnings"></ul>
+      <div class="actions">
+        <a class="primary" id="download" download>Download IPA</a>
+        <button class="secondary" id="share" hidden>Share to signing app…</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span> Sign and install</h2>
+    <p>The new IPA is unsigned. Open it in the signing app you already use (Sideloadly, AltStore, SideStore, Feather, ESign or similar), sign it and install.</p>
+    <ul class="ticks">
+      <li><strong>Keep the bundle ID</strong> <code>com.google.chrome.ios</code>. iOS only lets the real Chrome ID be the default browser.</li>
+      <li><strong>Don't inject the tweak again</strong> if you left it built in. Signing apps that inject tweaks would load it twice.</li>
+      <li>Any certificate works, including free ones. ChromeDuo covers the entitlements a re-signed Chrome loses (memory and app groups).</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">3</span> Make it yours</h2>
+    <p>In Chrome, open ⋯ › Settings › <strong>ChromeDuo settings</strong>. Every part can be switched off there, and changes apply at once.</p>
+  </section>
+
+  <section class="faq">
+    <h2>Questions</h2>
+    <details>
+      <summary>What does the patch change?</summary>
+      <p>Three things. It marks Chrome's binary as built with the iOS 27.2 SDK, because iOS runs older apps letterboxed on iPhone Duo and no tweak can change that from inside the app. It removes <code>UIRequiresFullScreen</code> if present. And, unless you turn it off, it copies <code>ChromeDuo.dylib</code> into the app and adds a load command for it. Every other file is copied untouched.</p>
+    </details>
+    <details>
+      <summary>Is my IPA uploaded anywhere?</summary>
+      <p>No. The patching runs in this page with your browser's own zip and compression support. The only file the page downloads is the tweak itself. Once it's loaded you can go offline and it still works.</p>
+    </details>
+    <details>
+      <summary>What do I need?</summary>
+      <p>An iPhone Duo on iOS 27.1 or later and a decrypted Chrome IPA you've extracted yourself. App Store IPAs are encrypted, and this page will tell you if yours is.</p>
+    </details>
+    <details>
+      <summary>I'm jailbroken. Can I use the .deb instead?</summary>
+      <p>Yes: <a id="deb-link" href="#">download the rootless .deb</a>. Chrome still needs the SDK fix for the Duo layouts, so patch the IPA here with the tweak turned off, then install the .deb.</p>
+    </details>
+    <details>
+      <summary>Which layouts are there?</summary>
+      <p>Folded, and open in landscape: a glass rail on the right, with Back/Forward and Reload at the top and Gemini, New tab, Tabs and Menu at the bottom. Open in portrait: the controls move into the top bar and the address pill sits at the bottom. Back and Forward only appear when you can use them, and the menu opens as a full-height glass panel.</p>
+    </details>
+  </section>
+
+  <footer>
+    <p>ChromeDuo is an independent project, not made or endorsed by Google. Chrome is a trademark of Google LLC.</p>
+  </footer>
+</main>
+</body>
+</html>
