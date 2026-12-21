@@ -20,7 +20,7 @@ Sizes and the rail style follow Safari on the folded Duo.
 - The controls drive Chrome's own toolbar buttons, so long-press history, the share sheet and enabled states all come from Chrome.
 - On the inner display Chrome is given a compact width, so it uses its phone layout instead of the iPad one.
 
-Chrome's default settings work: the `chrome-next-ia` flag on Default (Next IA on) or Disabled, and the address bar on Top or Bottom. In the Duo layouts the tweak always puts the address bar in the bottom pill. With Next IA it also hides Chrome's app bar (it comes back in the tab grid), and it keeps the toolbar showing on the new tab page.
+ChromeDuo turns Chrome's Next IA layout off (it sets `chrome://flags#chrome-next-ia` to Disabled when Chrome starts), because its layouts are made for Chrome's classic toolbars and Next IA varies by device. You can turn that off in ChromeDuo settings, which puts the flag back to Default at the next launch. Otherwise Chrome's default settings work: the `chrome-next-ia` flag on Default (Next IA on) or Disabled, and the address bar on Top or Bottom. In the Duo layouts the tweak always puts the address bar in the bottom pill. With Next IA it also hides Chrome's app bar (it comes back in the tab grid), and it keeps the toolbar showing on the new tab page.
 
 ## Install (sideload)
 

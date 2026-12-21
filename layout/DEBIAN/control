@@ -1,6 +1,6 @@
 Package: uk.co.leoleung.chromeduo
 Name: ChromeDuo
-Version: 0.4.4
+Version: 0.4.5
 Architecture: iphoneos-arm64
 Description: iPhone Duo layout for Google Chrome: right-side rail and a Liquid Glass address pill when folded or in unfolded landscape, full screen when unfolded.
 Maintainer: Leo

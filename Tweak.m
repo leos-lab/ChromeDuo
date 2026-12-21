@@ -112,6 +112,7 @@ static NSString *const kCDPrefPillProgress = @"progressInPill";
 static NSString *const kCDPrefGlassMenu = @"glassMenu";
 static NSString *const kCDPrefTallMenu = @"tallMenu";
 static NSString *const kCDPrefPageSafeArea = @"pageSafeArea";
+static NSString *const kCDPrefNoNextIA = @"disableNextIA";
 
 static NSString *CDPrefKey(NSString *name) { return [@"ChromeDuo." stringByAppendingString:name]; }
 
@@ -1873,6 +1874,58 @@ static void CDInstallAppGroupFallback(void) {
     });
 }
 
+#pragma mark - Chrome's Next IA flag
+
+// The ChromeDuo layouts are made for Chrome's classic toolbars. Next IA
+// (chrome://flags#chrome-next-ia, on by default) replaces them with a layout
+// that varies by device and Chrome version. chrome://flags keeps its choices
+// in Local State (browser.enabled_labs_experiments, "chrome-next-ia@2" is
+// Disabled). This runs before Chrome reads that file, so the choice applies
+// to this launch. Turning the setting off puts the flag back to Default, if
+// it was ChromeDuo that set it.
+static NSString *const kCDNextIAFlag = @"chrome-next-ia";
+static NSString *const kCDNextIAForcedKey = @"ChromeDuo.forcedNextIAOff";
+
+static void CDApplyNextIAFlag(void) {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    BOOL want = CDPref(kCDPrefEnabled) && CDPref(kCDPrefNoNextIA);
+    BOOL forced = [d boolForKey:kCDNextIAForcedKey];
+    if (!want && !forced) return;
+
+    NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Google/Chrome"];
+    NSString *path = [dir stringByAppendingPathComponent:@"Local State"];
+    NSMutableDictionary *root = nil;
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (data) {
+        id json = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil];
+        if (![json isKindOfClass:NSMutableDictionary.class]) { CDDebug("Local State unreadable; Next IA left as is"); return; }
+        root = json;
+    } else {
+        if (!want) { [d removeObjectForKey:kCDNextIAForcedKey]; return; }
+        root = [NSMutableDictionary dictionary];   // first launch: Chrome merges its defaults in
+    }
+    NSMutableDictionary *browser = [root[@"browser"] isKindOfClass:NSDictionary.class] ? [root[@"browser"] mutableCopy] : [NSMutableDictionary dictionary];
+    NSArray *old = [browser[@"enabled_labs_experiments"] isKindOfClass:NSArray.class] ? browser[@"enabled_labs_experiments"] : @[];
+    NSMutableArray *flags = [NSMutableArray array];
+    for (id f in old) {
+        if ([f isKindOfClass:NSString.class] && [(NSString *)f hasPrefix:[kCDNextIAFlag stringByAppendingString:@"@"]]) continue;
+        [flags addObject:f];
+    }
+    if (want) [flags addObject:[kCDNextIAFlag stringByAppendingString:@"@2"]];
+    if ([flags isEqualToArray:old]) {
+        if (want) [d setBool:YES forKey:kCDNextIAForcedKey]; else [d removeObjectForKey:kCDNextIAForcedKey];
+        return;
+    }
+    browser[@"enabled_labs_experiments"] = flags;
+    root[@"browser"] = browser;
+    NSData *out = [NSJSONSerialization dataWithJSONObject:root options:0 error:nil];
+    [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    if (out && [out writeToFile:path options:NSDataWritingAtomic error:nil]) {
+        if (want) [d setBool:YES forKey:kCDNextIAForcedKey]; else [d removeObjectForKey:kCDNextIAForcedKey];
+        CDDebug("Next IA flag %{public}s", want ? "set to Disabled" : "back to Default");
+    }
+}
+
 #pragma mark - Launching without the extended address space
 
 // Chrome's allocator (PartitionAlloc) reserves a very large address range
@@ -1978,7 +2031,7 @@ static void CDUseSmallAddressSpace(void) {
 + (NSArray<NSString *> *)allKeys {
     return @[kCDPrefEnabled, kCDPrefRailFolded, kCDPrefRailUnfolded, kCDPrefTopBar, kCDPrefAutoHideNav,
              kCDPrefReload, kCDPrefNewTab, kCDPrefGemini, kCDPrefShortDomain, kCDPrefPillProgress,
-             kCDPrefGlassMenu, kCDPrefTallMenu, kCDPrefPageSafeArea];
+             kCDPrefGlassMenu, kCDPrefTallMenu, kCDPrefPageSafeArea, kCDPrefNoNextIA];
 }
 
 - (instancetype)init {
@@ -2008,6 +2061,9 @@ static void CDUseSmallAddressSpace(void) {
             @{@"title": @"Pages",
               @"rows": @[@[kCDPrefPageSafeArea, @"Don't pad pages twice for the rail"]],
               @"footer": @"Pages already stay clear of the rail. With this on, pages that add their own safe-area padding (YouTube and others) don't lose more width beside it."},
+            @{@"title": @"Chrome",
+              @"rows": @[@[kCDPrefNoNextIA, @"Turn off Chrome's Next IA layout"]],
+              @"footer": @"ChromeDuo's layouts are made for Chrome's classic toolbars. This sets chrome://flags#chrome-next-ia to Disabled. Applies the next time Chrome starts."},
             @{@"rows": @[@[@"", @"Reset to Defaults"]],
               @"footer": [NSString stringWithFormat:@"ChromeDuo %s", CD_VERSION]},
         ];
@@ -2178,6 +2234,7 @@ __attribute__((constructor)) static void CDInit(void) {
     if ([exe isEqualToString:@"Chrome"]) CDUseSmallAddressSpace();
 
     CDInstallAppGroupFallback();
+    CDApplyNextIAFlag();
     CDInstallOmniboxPositionHooks();
 
     CDInstallSecondaryToolbarHooks();
