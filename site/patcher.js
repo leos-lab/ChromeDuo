@@ -401,9 +401,12 @@ function dosDateTime(d = new Date()) {
  *        who inject the .deb with their signing app instead).
  * icon: { filename: Uint8Array } loose icon PNGs to add to the app (see
  *       ICON_FILES), or null to keep Chrome's icon.
+ * stripExtensions: leave out the app extensions (PlugIns/ and Extensions/).
+ *       Free Apple IDs can't register enough app IDs for all of them, and
+ *       without app groups they can't share data with Chrome anyway.
  * Returns { blob, report }.
  */
-export async function patchIpa(file, { dylib = null, icon = null, onProgress = () => {} } = {}) {
+export async function patchIpa(file, { dylib = null, icon = null, stripExtensions = false, onProgress = () => {} } = {}) {
   const warnings = [];
   onProgress('Reading the IPA', 0.02);
   const entries = await readCentralDirectory(file);
@@ -472,8 +475,13 @@ export async function patchIpa(file, { dylib = null, icon = null, onProgress = (
     central.push({ ...rec, flags, nameBytes, offset });
     offset += 30 + nameBytes.length + rec.csize;
   };
+  const extDirs = [appDir + 'PlugIns/', appDir + 'Extensions/'];
+  const isExtension = (n) => stripExtensions && extDirs.some((d) => n.startsWith(d));
+  const removedExtensions = [...new Set(entries.map((e) => e.name).filter(isExtension)
+    .map((n) => n.slice(n.indexOf('/', appDir.length) + 1).split('/')[0]).filter((x) => /\.appex$/.test(x)))];
   const written = new Set();
   for (const e of entries) {
+    if (isExtension(e.name)) continue;
     const r = replaced.get(e.name);
     if (r) {
       written.add(e.name);
@@ -530,6 +538,7 @@ export async function patchIpa(file, { dylib = null, icon = null, onProgress = (
       injected: macho.injected || macho.alreadyInjected,
       removedFullScreen: plist.removedFullScreen,
       iconSwapped: !!icon && plist.iconSwapped,
+      removedExtensions,
       warnings,
       files: central.length,
     },

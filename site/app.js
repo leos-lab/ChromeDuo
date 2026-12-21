@@ -1,6 +1,14 @@
 import { patchIpa, PatchError, ICON_SOURCES } from './patcher.js';
 
 const $ = (id) => document.getElementById(id);
+const EXTENSION_NAMES = {
+  'credential_provider_extension.appex': 'password AutoFill',
+  'widget_kit_extension.appex': 'widgets',
+  'open_extension.appex': 'Open in Chrome',
+  'push_notification_service_extension.appex': 'notifications',
+  'share_extension.appex': 'share',
+  'intents_extension.appex': 'Siri shortcuts',
+};
 let file = null, meta = null, dylib = null, icon = null, outUrl = null, outFile = null;
 
 const metaReady = fetch('version.json').then((r) => r.json()).then((m) => {
@@ -60,6 +68,7 @@ $('go').addEventListener('click', async () => {
     const { blob, report } = await patchIpa(file, {
       dylib: inject ? await getDylib() : null,
       icon: useIcon ? await getIcon() : null,
+      stripExtensions: $('strip').checked,
       onProgress: setStage,
     });
 
@@ -78,6 +87,10 @@ $('go').addEventListener('click', async () => {
       report.injected ? `ChromeDuo ${meta?.version ?? ''} built in` : 'Tweak not included: inject the .deb with your signing app',
     ];
     if (report.iconSwapped) rows.push('ChromeDuo icon');
+    if (report.removedExtensions.length) {
+      const names = report.removedExtensions.map((x) => EXTENSION_NAMES[x] ?? x.replace(/(_extension)?\.appex$/, '').replace(/_/g, ' '));
+      rows.push(`Removed ${names.length} extensions: ${names.join(', ')}`);
+    }
     if (useIcon && !report.iconSwapped) rows.push("Kept Chrome's icon (its Info.plist has no icon entry to change)");
     if (report.removedFullScreen) rows.push('Removed UIRequiresFullScreen');
     $('summary').replaceChildren(...rows.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
