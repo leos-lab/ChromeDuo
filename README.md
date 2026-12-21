@@ -1,5 +1,7 @@
 # ChromeDuo
 
+**Patch your IPA in the browser: https://chromeduo.pinstripehq.com**
+
 iPhone Duo layout for Google Chrome on iOS (`com.google.chrome.ios`, built against 160.8195.43).
 
 ## What it does
