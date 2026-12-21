@@ -2,6 +2,7 @@
 // Deploy: ./build.sh && npx wrangler deploy
 {
   "name": "chromeduo",
+  "account_id": "770b33634db81bd2fcc979d8723514f5",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./site" },
   "routes": [{ "pattern": "chromeduo.pinstripehq.com", "custom_domain": true }]
