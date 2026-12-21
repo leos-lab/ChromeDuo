@@ -230,15 +230,41 @@ function plistXml(root) {
 
 const xmlUnescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
-// Returns { info: {key: string}, bytes: new Info.plist or null if unchanged, removedFullScreen }
-export function patchInfoPlist(bytes) {
+// Loose icon files the optional ChromeDuo icon uses, by Info.plist key.
+export const ICON_FILES = {
+  'CFBundleIcons': ['ChromeDuoIcon60x60'],
+  'CFBundleIcons~ipad': ['ChromeDuoIcon60x60', 'ChromeDuoIcon76x76', 'ChromeDuoIcon83.5x83.5'],
+};
+// The PNGs to add to the app (name in the app: file in site/icon/).
+export const ICON_SOURCES = {
+  'ChromeDuoIcon60x60@2x.png': 'icon-120.png',
+  'ChromeDuoIcon60x60@3x.png': 'icon-180.png',
+  'ChromeDuoIcon76x76@2x~ipad.png': 'icon-152.png',
+  'ChromeDuoIcon83.5x83.5@2x~ipad.png': 'icon-167.png',
+};
+
+// Returns { info: {key: string}, bytes: new Info.plist or null if unchanged, removedFullScreen, iconSwapped }
+// With icon, points the primary icon at loose PNGs (CFBundleIconFiles) and
+// drops CFBundleIconName, so iOS stops using the icon in Assets.car.
+export function patchInfoPlist(bytes, { icon = false } = {}) {
   const isBinary = dec.decode(bytes.slice(0, 8)) === 'bplist00';
   if (isBinary) {
     const root = parseBplist(bytes);
     if (!(root instanceof Map)) throw new PatchError("Info.plist isn't a dictionary.");
     const info = Object.fromEntries([...root].filter(([, x]) => typeof x === 'string'));
     const removedFullScreen = root.delete('UIRequiresFullScreen');
-    return { info, removedFullScreen, bytes: removedFullScreen ? enc.encode(plistXml(root)) : null };
+    let iconSwapped = false;
+    if (icon) {
+      for (const [key, files] of Object.entries(ICON_FILES)) {
+        const primary = root.get(key)?.get?.('CFBundlePrimaryIcon');
+        if (!(primary instanceof Map)) continue;
+        primary.set('CFBundleIconFiles', files);
+        primary.delete('CFBundleIconName');
+        iconSwapped = true;
+      }
+    }
+    const changed = removedFullScreen || iconSwapped;
+    return { info, removedFullScreen, iconSwapped, bytes: changed ? enc.encode(plistXml(root)) : null };
   }
   const text = dec.decode(bytes);
   const info = {};
@@ -248,7 +274,25 @@ export function patchInfoPlist(bytes) {
   }
   const re = /\s*<key>UIRequiresFullScreen<\/key>\s*<(?:true|false)\s*\/>/;
   const removedFullScreen = re.test(text);
-  return { info, removedFullScreen, bytes: removedFullScreen ? enc.encode(text.replace(re, '')) : null };
+  let out = text.replace(re, '');
+  let iconSwapped = false;
+  if (icon) {
+    for (const [key, files] of Object.entries(ICON_FILES)) {
+      // The primary icon's dict holds only an array, so its first </dict> ends it.
+      const block = new RegExp(`(<key>${key.replace('~', '\\~')}</key>\\s*<dict>\\s*<key>CFBundlePrimaryIcon</key>\\s*<dict>)([\\s\\S]*?)(</dict>)`);
+      out = out.replace(block, (m, open, body, close) => {
+        iconSwapped = true;
+        body = body.replace(/\s*<key>CFBundleIconName<\/key>\s*<string>[^<]*<\/string>/, '');
+        const arr = `<array>${files.map((f) => `<string>${f}</string>`).join('')}</array>`;
+        body = /<key>CFBundleIconFiles<\/key>/.test(body)
+          ? body.replace(/(<key>CFBundleIconFiles<\/key>\s*)(<array>[\s\S]*?<\/array>|<array\/>)/, `$1${arr}`)
+          : `\n<key>CFBundleIconFiles</key>${arr}` + body;
+        return open + body + close;
+      });
+    }
+  }
+  const changed = removedFullScreen || iconSwapped;
+  return { info, removedFullScreen, iconSwapped, bytes: changed ? enc.encode(out) : null };
 }
 
 // ---------- Mach-O ----------
@@ -355,9 +399,11 @@ function dosDateTime(d = new Date()) {
  * file: a Blob/File of the decrypted Chrome IPA.
  * dylib: ChromeDuo.dylib bytes, or null to only raise the SDK (for people
  *        who inject the .deb with their signing app instead).
+ * icon: { filename: Uint8Array } loose icon PNGs to add to the app (see
+ *       ICON_FILES), or null to keep Chrome's icon.
  * Returns { blob, report }.
  */
-export async function patchIpa(file, { dylib = null, onProgress = () => {} } = {}) {
+export async function patchIpa(file, { dylib = null, icon = null, onProgress = () => {} } = {}) {
   const warnings = [];
   onProgress('Reading the IPA', 0.02);
   const entries = await readCentralDirectory(file);
@@ -367,7 +413,7 @@ export async function patchIpa(file, { dylib = null, onProgress = () => {} } = {
   await locateData(file, entries);
 
   onProgress('Checking Info.plist', 0.06);
-  const plist = patchInfoPlist(await entryBytes(file, plistEntry));
+  const plist = patchInfoPlist(await entryBytes(file, plistEntry), { icon: !!icon });
   const { info } = plist;
   if (info.CFBundleIdentifier !== CHROME_ID) {
     throw new PatchError(`This isn't Google Chrome (its bundle ID is ${info.CFBundleIdentifier || 'missing'}).`);
@@ -395,6 +441,13 @@ export async function patchIpa(file, { dylib = null, onProgress = () => {} } = {
   if (plist.bytes) replaced.set(plistEntry.name, { ...(await pack(plist.bytes, 'Packing Info.plist', 0.85)), extAttr: plistEntry.extAttr });
   const dylibName = appDir + 'Frameworks/ChromeDuo.dylib';
   if (dylib) replaced.set(dylibName, { ...(await pack(dylib, 'Adding ChromeDuo', 0.88)), extAttr: (0o100755 << 16) >>> 0 });
+  const added = dylib ? [dylibName] : [];
+  if (icon && plist.iconSwapped) {
+    for (const [f, bytes] of Object.entries(icon)) {
+      replaced.set(appDir + f, { ...(await pack(bytes, 'Adding the icon', 0.9)), extAttr: (0o100644 << 16) >>> 0 });
+      added.push(appDir + f);
+    }
+  }
 
   onProgress('Writing the new IPA', 0.92);
   const now = dosDateTime();
@@ -419,20 +472,20 @@ export async function patchIpa(file, { dylib = null, onProgress = () => {} } = {
     central.push({ ...rec, flags, nameBytes, offset });
     offset += 30 + nameBytes.length + rec.csize;
   };
-  let wroteDylib = false;
+  const written = new Set();
   for (const e of entries) {
     const r = replaced.get(e.name);
-    if (e.name === dylibName && !r) continue;
     if (r) {
-      if (e.name === dylibName) wroteDylib = true;
+      written.add(e.name);
       add(e.name, e.nameBytes, { ...e, ...r, csize: r.data.length, time: now.time, date: now.date }, r.data);
     } else {
       add(e.name, e.nameBytes, e, file.slice(e.dataStart, e.dataStart + e.csize));
     }
   }
-  if (dylib && !wroteDylib) {
-    const r = replaced.get(dylibName);
-    add(dylibName, enc.encode(dylibName), { madeBy: 0x0314, flags: 0, intAttr: 0, ...r, csize: r.data.length, time: now.time, date: now.date }, r.data);
+  for (const name of added) {
+    if (written.has(name)) continue;
+    const r = replaced.get(name);
+    add(name, enc.encode(name), { madeBy: 0x0314, flags: 0, intAttr: 0, ...r, csize: r.data.length, time: now.time, date: now.date }, r.data);
   }
 
   const cdStart = offset;
@@ -476,6 +529,7 @@ export async function patchIpa(file, { dylib = null, onProgress = () => {} } = {
       sdkAfter: macho.sdkAfter,
       injected: macho.injected || macho.alreadyInjected,
       removedFullScreen: plist.removedFullScreen,
+      iconSwapped: !!icon && plist.iconSwapped,
       warnings,
       files: central.length,
     },

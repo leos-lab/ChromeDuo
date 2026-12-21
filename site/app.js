@@ -1,7 +1,7 @@
-import { patchIpa, PatchError } from './patcher.js';
+import { patchIpa, PatchError, ICON_SOURCES } from './patcher.js';
 
 const $ = (id) => document.getElementById(id);
-let file = null, meta = null, dylib = null, outUrl = null, outFile = null;
+let file = null, meta = null, dylib = null, icon = null, outUrl = null, outFile = null;
 
 const metaReady = fetch('version.json').then((r) => r.json()).then((m) => {
   meta = m;
@@ -34,6 +34,17 @@ async function getDylib() {
   return dylib;
 }
 
+async function getIcon() {
+  if (icon) return icon;
+  const entries = await Promise.all(Object.entries(ICON_SOURCES).map(async ([name, f]) => {
+    const r = await fetch(`icon/${f}`);
+    if (!r.ok) throw new PatchError("Couldn't load the icon from this site. Check your connection and try again.");
+    return [name, new Uint8Array(await r.arrayBuffer())];
+  }));
+  icon = Object.fromEntries(entries);
+  return icon;
+}
+
 $('go').addEventListener('click', async () => {
   if (!file) return;
   $('go').disabled = true;
@@ -45,9 +56,14 @@ $('go').addEventListener('click', async () => {
     await metaReady;
     const inject = $('inject').checked;
     setStage('Loading the tweak', 0.01);
-    const { blob, report } = await patchIpa(file, { dylib: inject ? await getDylib() : null, onProgress: setStage });
+    const useIcon = $('icon').checked;
+    const { blob, report } = await patchIpa(file, {
+      dylib: inject ? await getDylib() : null,
+      icon: useIcon ? await getIcon() : null,
+      onProgress: setStage,
+    });
 
-    const name = file.name.replace(/\.ipa$/i, '') + (inject ? '-ChromeDuo.ipa' : '-DuoSDK.ipa');
+    const name = `chromeduo-${meta?.version ?? 'patched'}${inject ? '' : '-sdk'}.ipa`;
     if (outUrl) URL.revokeObjectURL(outUrl);
     outFile = new File([blob], name, { type: 'application/octet-stream' });
     outUrl = URL.createObjectURL(outFile);
@@ -61,6 +77,8 @@ $('go').addEventListener('click', async () => {
       `SDK ${report.sdkBefore} → ${report.sdkAfter}`,
       report.injected ? `ChromeDuo ${meta?.version ?? ''} built in` : 'Tweak not included: inject the .deb with your signing app',
     ];
+    if (report.iconSwapped) rows.push('ChromeDuo icon');
+    if (useIcon && !report.iconSwapped) rows.push("Kept Chrome's icon (its Info.plist has no icon entry to change)");
     if (report.removedFullScreen) rows.push('Removed UIRequiresFullScreen');
     $('summary').replaceChildren(...rows.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
     $('warnings').replaceChildren(...report.warnings.map((t) => Object.assign(document.createElement('li'), { textContent: t })));

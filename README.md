@@ -24,7 +24,7 @@ Chrome's default settings work: the `chrome-next-ia` flag on Default (Next IA on
 
 ## Install (sideload)
 
-The easiest way is the website, **chromeduo.pinstripehq.com** (`site/`): pick your decrypted Chrome IPA and it's patched in the browser, with the SDK raised and the tweak built in. It returns an unsigned IPA to sign in any signing app. Nothing is uploaded. The steps below do the same by hand.
+The easiest way is the website, **chromeduo.pinstripehq.com** (`site/`): pick your decrypted Chrome IPA and it's patched in the browser, with the SDK raised and the tweak built in. It returns an unsigned IPA (`chromeduo-<version>.ipa`) to sign in any signing app. Nothing is uploaded. An option swaps Chrome's icon for a folded one in a Duo frame (`art/`), as loose PNGs in place of the icon in `Assets.car`. The steps below do the same by hand.
 
 You need a decrypted Chrome IPA (160.8195.43) and the .deb from `out/`.
 
